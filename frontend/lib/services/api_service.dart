@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
+import '../models/driver_profile_model.dart';
 import '../models/home_model.dart';
 import '../models/team_profile_model.dart';
 
@@ -98,6 +99,57 @@ class ApiService {
       }
 
       return TeamProfileModel.fromJson(
+        decoded,
+      );
+    }
+
+    throw ApiException(
+      statusCode: response.statusCode,
+      message: _extractErrorMessage(
+        response.body,
+      ),
+    );
+  }
+
+  // ============================================================
+  // DRIVER PROFILE
+  //
+  // GET:
+  // /api/drivers/{driver_id}
+  // ============================================================
+
+  static Future<DriverProfileModel> getDriverProfile({
+    required String driverId,
+  }) async {
+    final uri = Uri.parse(
+      ApiConfig.driver(driverId),
+    );
+
+    final response = await http
+        .get(
+          uri,
+          headers: {
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(
+          const Duration(seconds: 15),
+        );
+
+    if (response.statusCode >= 200 &&
+        response.statusCode < 300) {
+      final decoded = jsonDecode(
+        response.body,
+      );
+
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException(
+          'La respuesta de /api/drivers/{driver_id} '
+          'no tiene el formato esperado.',
+        );
+      }
+
+      return DriverProfileModel.fromJson(
         decoded,
       );
     }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../models/driver_profile_model.dart';
 import '../models/home_model.dart';
 import '../responsive/app_breakpoints.dart';
+import '../services/api_service.dart';
 
 import 'DriverHistoryScreen.dart';
 import 'SeasonDetailScreen.dart';
@@ -32,16 +34,6 @@ class DriverProfileScreen extends StatelessWidget {
   static const Color colorGrisFondo = Color(0xFFEFEFEF);
   static const Color colorGrisTexto = Color(0xFF383838);
   static const Color colorMercedes = Color(0xFF10BDB7);
-
-  // ==========================================================================
-  // HISTÓRICO TEMPORAL
-  // Luego vendrá desde /api/drivers/{id}/history
-  // ==========================================================================
-
-  int get totalSeasons => 0;
-  int get totalGrandPrix => 0;
-  int get totalWins => 0;
-  int get totalPodiums => 0;
 
   // ==========================================================================
   // BUILD PRINCIPAL
@@ -1063,69 +1055,87 @@ class DriverProfileScreen extends StatelessWidget {
                   20,
                   14,
                 ),
-                child: LayoutBuilder(
-                  builder:
-                      (context, constraints) {
-                    final compact =
-                        constraints.maxWidth <
-                            500;
+                child: FutureBuilder<DriverProfileModel>(
+                  future: ApiService.getDriverProfile(
+                    driverId: driver.id,
+                  ),
+                  builder: (context, snapshot) {
+                    final career = snapshot.data?.career;
 
-                    if (compact) {
-                      return Wrap(
-                        spacing: 28,
-                        runSpacing: 16,
-                        children: [
-                          _historyPreviewStat(
-                            'Temporadas',
-                            totalSeasons.toString(),
-                          ),
-                          _historyPreviewStat(
-                            'GP',
-                            totalGrandPrix.toString(),
-                          ),
-                          _historyPreviewStat(
-                            'Victorias',
-                            totalWins.toString(),
-                          ),
-                          _historyPreviewStat(
-                            'Podios',
-                            totalPodiums.toString(),
-                          ),
-                        ],
-                      );
-                    }
+                    final totalSeasons =
+                        snapshot.data?.totalSeasons ?? 0;
+                    final totalGrandPrix =
+                        career?.starts ?? 0;
+                    final totalWins =
+                        career?.wins ?? 0;
+                    final totalPodiums =
+                        career?.podiums ?? 0;
 
-                    return Row(
-                      children: [
-                        Expanded(
-                          child:
+                    return LayoutBuilder(
+                      builder:
+                          (context, constraints) {
+                        final compact =
+                            constraints.maxWidth <
+                                500;
+
+                        if (compact) {
+                          return Wrap(
+                            spacing: 28,
+                            runSpacing: 16,
+                            children: [
                               _historyPreviewStat(
-                            'Temporadas',
-                            totalSeasons.toString(),
-                          ),
-                        ),
-                        Expanded(
-                          child:
+                                'Temporadas',
+                                totalSeasons.toString(),
+                              ),
                               _historyPreviewStat(
-                            'GP',
-                            totalGrandPrix.toString(),
-                          ),
-                        ),
-                        Expanded(
-                          child:
+                                'GP',
+                                totalGrandPrix.toString(),
+                              ),
                               _historyPreviewStat(
-                            'Victorias',
-                            totalWins.toString(),
-                          ),
-                        ),
-                        Expanded(
-                          child:
+                                'Victorias',
+                                totalWins.toString(),
+                              ),
                               _historyPreviewStat(
-                            'Podios',
-                            totalPodiums.toString(),
-                          ),
-                        ),
-                      ],
+                                'Podios',
+                                totalPodiums.toString(),
+                              ),
+                            ],
+                          );
+                        }
+
+                        return Row(
+                          children: [
+                            Expanded(
+                              child:
+                                  _historyPreviewStat(
+                                'Temporadas',
+                                totalSeasons.toString(),
+                              ),
+                            ),
+                            Expanded(
+                              child:
+                                  _historyPreviewStat(
+                                'GP',
+                                totalGrandPrix.toString(),
+                              ),
+                            ),
+                            Expanded(
+                              child:
+                                  _historyPreviewStat(
+                                'Victorias',
+                                totalWins.toString(),
+                              ),
+                            ),
+                            Expanded(
+                              child:
+                                  _historyPreviewStat(
+                                'Podios',
+                                totalPodiums.toString(),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     );
                   },
                 ),

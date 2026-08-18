@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../models/driver_profile_model.dart';
 import '../models/home_model.dart';
+import '../services/api_service.dart';
 
-class DriverHistoryScreen extends StatelessWidget {
+class DriverHistoryScreen extends StatefulWidget {
   final DriverSummaryModel driver;
 
   const DriverHistoryScreen({
@@ -10,6 +12,13 @@ class DriverHistoryScreen extends StatelessWidget {
     required this.driver,
   });
 
+  @override
+  State<DriverHistoryScreen> createState() =>
+      _DriverHistoryScreenState();
+}
+
+class _DriverHistoryScreenState
+    extends State<DriverHistoryScreen> {
   // ==========================================================================
   // COLORES
   // ==========================================================================
@@ -18,23 +27,53 @@ class DriverHistoryScreen extends StatelessWidget {
   static const colorGrisTexto = Color(0xFF383838);
 
   // ==========================================================================
-  // DATA HISTÓRICA TEMPORAL
+  // STATE
   //
-  // ESTO VA AQUÍ:
-  // dentro de DriverHistoryScreen,
-  // pero FUERA del build().
-  //
-  // Por ahora están en 0 para dejar el front funcionando.
-  // Después estos valores vendrán desde:
-  //
-  // /api/drivers/{id}/history
+  // Datos reales desde:
+  // GET /api/drivers/{id}
   // ==========================================================================
 
-  int get totalSeasons => 0;
-  int get totalGrandPrix => 0;
-  int get totalWins => 0;
-  int get totalPodiums => 0;
-  int get totalPoles => 0;
+  bool _loading = true;
+  String? _error;
+  DriverProfileModel? _profile;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final profile = await ApiService.getDriverProfile(
+        driverId: widget.driver.id,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _profile = profile;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
 
   // ==========================================================================
   // BUILD
@@ -42,6 +81,14 @@ class DriverHistoryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final career = _profile?.career;
+
+    final totalSeasons = _profile?.totalSeasons ?? 0;
+    final totalGrandPrix = career?.starts ?? 0;
+    final totalWins = career?.wins ?? 0;
+    final totalPodiums = career?.podiums ?? 0;
+    final totalPoles = _profile?.totalPoles ?? 0;
+
     return Scaffold(
       backgroundColor: colorGrisFondo,
 
@@ -52,101 +99,123 @@ class DriverHistoryScreen extends StatelessWidget {
             _buildHeader(context),
 
             Expanded(
-              child: SingleChildScrollView(
-                // El segundo valor (8) controla cuánto
-                // se separa el contenido desde arriba.
-                padding: const EdgeInsets.fromLTRB(
-                  28,
-                  8,
-                  28,
-                  28,
-                ),
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: SingleChildScrollView(
+                  physics:
+                      const AlwaysScrollableScrollPhysics(),
 
-                child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  // El segundo valor (8) controla cuánto
+                  // se separa el contenido desde arriba.
+                  padding: const EdgeInsets.fromLTRB(
+                    28,
+                    8,
+                    28,
+                    28,
+                  ),
 
-                  children: [
-                    // =========================================================
-                    // TÍTULO
-                    // =========================================================
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
 
-                    const Text(
-                      'Histórico',
+                    children: [
+                      // =========================================================
+                      // TÍTULO
+                      // =========================================================
 
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        color: colorGrisTexto,
-                        fontSize: 36,
-                        fontWeight:
-                            FontWeight.w900,
-                        fontStyle:
-                            FontStyle.italic,
+                      const Text(
+                        'Histórico',
+
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          color: colorGrisTexto,
+                          fontSize: 36,
+                          fontWeight:
+                              FontWeight.w900,
+                          fontStyle:
+                              FontStyle.italic,
+                        ),
                       ),
-                    ),
 
-                    const SizedBox(height: 2),
+                      const SizedBox(height: 2),
 
-                    // Nombre dinámico del piloto.
-                    Text(
-                      driver.fullName,
+                      // Nombre dinámico del piloto.
+                      Text(
+                        widget.driver.fullName,
 
-                      style: const TextStyle(
-                        fontFamily: 'Inter',
-                        color: colorGrisTexto,
-                        fontSize: 24,
-                        fontWeight:
-                            FontWeight.w700,
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          color: colorGrisTexto,
+                          fontSize: 24,
+                          fontWeight:
+                              FontWeight.w700,
+                        ),
                       ),
-                    ),
 
-                    const SizedBox(height: 22),
+                      const SizedBox(height: 22),
 
-                    // =========================================================
-                    // RESUMEN
-                    // =========================================================
+                      // =========================================================
+                      // RESUMEN
+                      // =========================================================
 
-                    const Text(
-                      'Resumen',
+                      const Text(
+                        'Resumen',
 
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        color: colorGrisTexto,
-                        fontSize: 20,
-                        fontWeight:
-                            FontWeight.w800,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          color: colorGrisTexto,
+                          fontSize: 20,
+                          fontWeight:
+                              FontWeight.w800,
+                        ),
                       ),
-                    ),
 
-                    const SizedBox(height: 10),
+                      const SizedBox(height: 10),
 
-                    // Tarjeta con estadísticas principales.
-                    _buildStatsCard(),
+                      // Tarjeta con estadísticas principales.
+                      if (_error != null)
+                        _buildErrorState()
+                      else
+                        _buildStatsCard(
+                          loading: _loading,
+                          totalSeasons: totalSeasons,
+                          totalGrandPrix: totalGrandPrix,
+                          totalWins: totalWins,
+                          totalPodiums: totalPodiums,
+                          totalPoles: totalPoles,
+                        ),
 
-                    const SizedBox(height: 26),
+                      const SizedBox(height: 26),
 
-                    // =========================================================
-                    // TRAYECTORIA
-                    // =========================================================
+                      // =========================================================
+                      // TRAYECTORIA
+                      // =========================================================
 
-                    const Text(
-                      'Trayectoria',
+                      const Text(
+                        'Trayectoria',
 
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        color: colorGrisTexto,
-                        fontSize: 20,
-                        fontWeight:
-                            FontWeight.w800,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          color: colorGrisTexto,
+                          fontSize: 20,
+                          fontWeight:
+                              FontWeight.w800,
+                        ),
                       ),
-                    ),
 
-                    const SizedBox(height: 10),
+                      const SizedBox(height: 10),
 
-                    // Mientras no tengamos histórico desde API,
-                    // dejamos un estado temporal.
-                    _buildHistoryEmptyState(),
-                  ],
+                      if (!_loading &&
+                          _error == null &&
+                          (_profile?.seasons.isEmpty ??
+                              true))
+                        _buildHistoryEmptyState()
+                      else if (_error == null)
+                        _buildSeasonsList(
+                          _profile?.seasons ?? const [],
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -228,6 +297,50 @@ class DriverHistoryScreen extends StatelessWidget {
   }
 
   // ==========================================================================
+  // ERROR
+  // ==========================================================================
+
+  Widget _buildErrorState() {
+    return Container(
+      width: double.infinity,
+
+      padding: const EdgeInsets.all(22),
+
+      decoration: BoxDecoration(
+        color: Colors.white,
+
+        borderRadius:
+            BorderRadius.circular(12),
+      ),
+
+      child: Column(
+        crossAxisAlignment:
+            CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'No se pudo cargar el histórico.',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              color: colorGrisTexto,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          FilledButton(
+            onPressed: _load,
+            child: const Text(
+              'Reintentar',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ==========================================================================
   // TARJETA RESUMEN HISTÓRICO
   //
   // Muestra:
@@ -236,9 +349,18 @@ class DriverHistoryScreen extends StatelessWidget {
   // - victorias
   // - podios
   // - poles
+  //
+  // Datos reales desde GET /api/drivers/{id}.
   // ==========================================================================
 
-  Widget _buildStatsCard() {
+  Widget _buildStatsCard({
+    required bool loading,
+    required int totalSeasons,
+    required int totalGrandPrix,
+    required int totalWins,
+    required int totalPodiums,
+    required int totalPoles,
+  }) {
     return Container(
       width: double.infinity,
 
@@ -254,41 +376,50 @@ class DriverHistoryScreen extends StatelessWidget {
             BorderRadius.circular(12),
       ),
 
-      child: Wrap(
-        // Separación horizontal.
-        spacing: 40,
+      child: loading
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: 10,
+                ),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          : Wrap(
+              // Separación horizontal.
+              spacing: 40,
 
-        // Separación vertical si no caben todos
-        // en una sola fila.
-        runSpacing: 22,
+              // Separación vertical si no caben todos
+              // en una sola fila.
+              runSpacing: 22,
 
-        children: [
-          _historyStat(
-            'Temporadas',
-            totalSeasons.toString(),
-          ),
+              children: [
+                _historyStat(
+                  'Temporadas',
+                  totalSeasons.toString(),
+                ),
 
-          _historyStat(
-            'Grandes Premios',
-            totalGrandPrix.toString(),
-          ),
+                _historyStat(
+                  'Grandes Premios',
+                  totalGrandPrix.toString(),
+                ),
 
-          _historyStat(
-            'Victorias',
-            totalWins.toString(),
-          ),
+                _historyStat(
+                  'Victorias',
+                  totalWins.toString(),
+                ),
 
-          _historyStat(
-            'Podios',
-            totalPodiums.toString(),
-          ),
+                _historyStat(
+                  'Podios',
+                  totalPodiums.toString(),
+                ),
 
-          _historyStat(
-            'Poles',
-            totalPoles.toString(),
-          ),
-        ],
-      ),
+                _historyStat(
+                  'Poles',
+                  totalPoles.toString(),
+                ),
+              ],
+            ),
     );
   }
 
@@ -350,15 +481,131 @@ class DriverHistoryScreen extends StatelessWidget {
   // ==========================================================================
   // TRAYECTORIA
   //
-  // Por ahora esta sección es placeholder.
-  //
-  // Después aquí tendremos algo como:
-  //
   // 2026  Mercedes  #3  160 pts
   // 2025  Mercedes  #4  ...
-  // 2024  Mercedes  #6  ...
   //
-  // Cada temporada podrá ser clickeable.
+  // Construida a partir de "seasons" en
+  // GET /api/drivers/{id}.
+  // ==========================================================================
+
+  Widget _buildSeasonsList(
+    List<DriverSeasonStatModel> seasons,
+  ) {
+    return Container(
+      width: double.infinity,
+
+      decoration: BoxDecoration(
+        color: Colors.white,
+
+        borderRadius:
+            BorderRadius.circular(12),
+      ),
+
+      child: Column(
+        children: [
+          for (final season in seasons)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                14,
+                20,
+                season == seasons.last ? 14 : 0,
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 55,
+                        child: Text(
+                          season.year?.toString() ?? '—',
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            color: colorGrisTexto,
+                            fontSize: 15,
+                            fontWeight:
+                                FontWeight.w900,
+                          ),
+                        ),
+                      ),
+
+                      Expanded(
+                        child: Text(
+                          season.constructorName ??
+                              'Sin equipo',
+                          maxLines: 1,
+                          overflow:
+                              TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            color: colorGrisTexto,
+                            fontSize: 15,
+                            fontWeight:
+                                FontWeight.w600,
+                          ),
+                        ),
+                      ),
+
+                      Text(
+                        season.championshipPosition !=
+                                null
+                            ? '#${season.championshipPosition}'
+                            : '—',
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          color: Color(0xFF777777),
+                          fontSize: 13,
+                          fontWeight:
+                              FontWeight.w700,
+                        ),
+                      ),
+
+                      const SizedBox(width: 12),
+
+                      Text(
+                        '${_formatPoints(season.points)} pts',
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          color: colorGrisTexto,
+                          fontSize: 13,
+                          fontWeight:
+                              FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  if (season != seasons.last)
+                    const Padding(
+                      padding: EdgeInsets.only(
+                        top: 14,
+                      ),
+                      child: Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: Color(0xFFEFEFEF),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _formatPoints(
+    double points,
+  ) {
+    if (points == points.roundToDouble()) {
+      return points.toInt().toString();
+    }
+
+    return points.toStringAsFixed(1);
+  }
+
+  // ==========================================================================
+  // TRAYECTORIA VACÍA
   // ==========================================================================
 
   Widget _buildHistoryEmptyState() {
@@ -386,8 +633,8 @@ class DriverHistoryScreen extends StatelessWidget {
 
           Expanded(
             child: Text(
-              'La trayectoria por temporada se '
-              'cargará desde el histórico del piloto.',
+              'Todavía no hay temporadas registradas '
+              'para este piloto.',
 
               style: TextStyle(
                 fontFamily: 'Inter',

@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../models/home_model.dart';
 import '../services/api_service.dart';
-import '../widgets/top_navigation_bar.dart';
+import '../widgets/app_layout.dart';
+import '../widgets/app_sidebar.dart';
 
 import './DriverProfileScreen.dart';
-import './HomeScreen.dart';
-import './SeasonsScreen.dart';
+import './TeamProfileScreen.dart';
 
 class DriversScreen extends StatefulWidget {
   const DriversScreen({
@@ -45,62 +45,50 @@ class _DriversScreenState extends State<DriversScreen> {
   static const double tabletBreakpoint = 1000;
 
   // ==========================================================================
-  // FOTOS DISPONIBLES
+  // DRIVER PHOTOS DISPONIBLES
   //
   // Ruta:
-  //
   // lib/assets/drivers/{apellido}.png
-  //
-  // Solo deja aquí pilotos cuya foto realmente exista.
-  // Si no está aquí, Flutter NO intenta cargar el archivo.
   // ==========================================================================
 
   static const Set<String> _availableDriverPhotos = {
+    'antonelli',
+    'hamilton',
+    'leclerc',
+    'norris',
+    'piastri',
+    'russell',
+
+    // Cuando tengas estos PNG, los agregas:
+    //
     // 'albon',
     // 'alonso',
-
-    'antonelli',
-
     // 'bearman',
     // 'bortoleto',
     // 'bottas',
     // 'colapinto',
     // 'gasly',
     // 'hadjar',
-
-    'hamilton',
-
     // 'hulkenberg',
     // 'lawson',
-
-    'leclerc',
-
     // 'lindblad',
-
-    'norris',
-
     // 'ocon',
     // 'perez',
-
-    'piastri',
-    'russell',
-
     // 'sainz',
     // 'stroll',
     // 'verstappen',
   };
 
   // ==========================================================================
-  // LOGOS DISPONIBLES
+  // TEAM LOGOS DISPONIBLES
   //
   // Ruta:
-  //
   // lib/assets/logo/{equipo}.png
-  //
-  // Descomenta solamente cuando el archivo exista.
   // ==========================================================================
 
   static const Set<String> _availableTeamLogos = {
+    // Descomenta solamente cuando exista el archivo:
+    //
     // 'alpine',
     // 'astonmartin',
     // 'audi',
@@ -125,13 +113,18 @@ class _DriversScreenState extends State<DriversScreen> {
   String? error;
 
   // ==========================================================================
+  // EQUIPOS EXPANDIDOS
+  // ==========================================================================
+
+  final Set<String> _expandedTeams = <String>{};
+
+  // ==========================================================================
   // INIT
   // ==========================================================================
 
   @override
   void initState() {
     super.initState();
-
     _load();
   }
 
@@ -170,50 +163,26 @@ class _DriversScreenState extends State<DriversScreen> {
 
   // ==========================================================================
   // BUILD
+  //
+  // IMPORTANTE:
+  //
+  // DriversScreen YA NO crea:
+  //
+  // - Scaffold principal con navegación
+  // - TopNavigationBar
+  // - navegación Home / Seasons
+  //
+  // Todo eso lo maneja AppLayout.
   // ==========================================================================
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: colorGrisFondo,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // =================================================================
-            // TOP NAVIGATION
-            // =================================================================
-
-            TopNavigationBar(
-              activeSection: AppSection.drivers,
-
-              onHome: () {
-                _replaceWith(
-                  const HomeScreen(),
-                );
-              },
-
-              onDrivers: () {
-                // Ya estamos aquí.
-              },
-
-              onSeasons: () {
-                _replaceWith(
-                  const SeasonsScreen(),
-                );
-              },
-
-              onHistory: _showHistoryPending,
-            ),
-
-            // =================================================================
-            // BODY
-            // =================================================================
-
-            Expanded(
-              child: _buildBody(),
-            ),
-          ],
-        ),
+    return AppLayout(
+      activeSection: AppSection.drivers,
+      title: 'RACING ANALYTICS',
+      child: ColoredBox(
+        color: colorGrisFondo,
+        child: _buildBody(),
       ),
     );
   }
@@ -242,20 +211,16 @@ class _DriversScreenState extends State<DriversScreen> {
                 Icons.error_outline,
                 size: 48,
               ),
-
               const SizedBox(
                 height: 16,
               ),
-
               Text(
                 error!,
                 textAlign: TextAlign.center,
               ),
-
               const SizedBox(
                 height: 20,
               ),
-
               FilledButton(
                 onPressed: _load,
                 child: const Text(
@@ -281,7 +246,6 @@ class _DriversScreenState extends State<DriversScreen> {
 
     return RefreshIndicator(
       onRefresh: _load,
-
       child: LayoutBuilder(
         builder: (
           context,
@@ -312,22 +276,18 @@ class _DriversScreenState extends State<DriversScreen> {
           return ListView(
             physics:
                 const AlwaysScrollableScrollPhysics(),
-
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
               isMobile ? 14 : 26,
               horizontalPadding,
               34,
             ),
-
             children: [
               Center(
                 child: ConstrainedBox(
-                  constraints:
-                      const BoxConstraints(
+                  constraints: const BoxConstraints(
                     maxWidth: 1180,
                   ),
-
                   child: _driversPanel(
                     data,
                     isMobile: isMobile,
@@ -343,7 +303,7 @@ class _DriversScreenState extends State<DriversScreen> {
   }
 
   // ==========================================================================
-  // DRIVERS PANEL
+  // TEAMS PANEL
   // ==========================================================================
 
   Widget _driversPanel(
@@ -359,7 +319,7 @@ class _DriversScreenState extends State<DriversScreen> {
     // ORDEN
     //
     // 1. Equipo alfabético.
-    // 2. Dentro del mismo equipo: posición en campeonato.
+    // 2. Dentro del mismo equipo: posición del piloto.
     // =========================================================================
 
     standings.sort(
@@ -394,249 +354,485 @@ class _DriversScreenState extends State<DriversScreen> {
       },
     );
 
+    // =========================================================================
+    // AGRUPAR POR EQUIPO
+    // =========================================================================
+
+    final Map<String, List<DriverStandingModel>>
+        teams =
+        <String, List<DriverStandingModel>>{};
+
+    for (final standing in standings) {
+      final String teamName =
+          standing.constructor?.name ??
+              'Sin equipo';
+
+      teams
+          .putIfAbsent(
+            teamName,
+            () =>
+                <DriverStandingModel>[],
+          )
+          .add(
+            standing,
+          );
+    }
+
+    final teamEntries =
+        teams.entries.toList()
+          ..sort(
+            (
+              a,
+              b,
+            ) =>
+                a.key
+                    .toLowerCase()
+                    .compareTo(
+                      b.key.toLowerCase(),
+                    ),
+          );
+
     return Container(
       width: double.infinity,
-
-      padding: EdgeInsets.fromLTRB(
-        isMobile ? 10 : 22,
-        isMobile ? 16 : 22,
-        isMobile ? 10 : 22,
-        isMobile ? 18 : 24,
-      ),
-
-      color: Colors.white,
-
+      color: colorGrisFondo,
       child: Column(
         crossAxisAlignment:
             CrossAxisAlignment.start,
-
         children: [
           // =================================================================
           // TITLE
           // =================================================================
 
-          Text(
-            'Drivers ${data.season.year}',
-
-            style: TextStyle(
-              color: colorGrisTexto,
-
-              fontSize:
-                  isMobile ? 25 : 30,
-
-              height: 1,
-
-              fontWeight:
-                  FontWeight.w900,
-
-              fontStyle:
-                  FontStyle.italic,
-
-              letterSpacing:
-                  isMobile ? -0.4 : -0.8,
+          Padding(
+            padding: EdgeInsets.only(
+              left: isMobile ? 2 : 0,
+              bottom: isMobile ? 18 : 22,
+            ),
+            child: Text(
+              'Teams ${data.season.year}',
+              style: TextStyle(
+                color: colorGrisTexto,
+                fontSize:
+                    isMobile ? 25 : 30,
+                height: 1,
+                fontWeight:
+                    FontWeight.w500,
+                letterSpacing:
+                    isMobile ? -0.4 : -0.8,
+              ),
             ),
           ),
 
-          SizedBox(
-            height:
-                isMobile ? 18 : 24,
-          ),
-
           // =================================================================
-          // DRIVERS
+          // TEAM ACCORDIONS
           // =================================================================
 
-          ...List.generate(
-            standings.length,
-            (
-              index,
-            ) {
-              final standing =
-                  standings[index];
+          ...teamEntries.map(
+            (entry) {
+              final String teamName =
+                  entry.key;
 
-              final String currentTeam =
-                  standing
-                          .constructor
-                          ?.name ??
-                      'Sin equipo';
+              final List<DriverStandingModel>
+                  teamDrivers =
+                  entry.value;
 
-              final String? previousTeam =
-                  index > 0
-                      ? standings[index - 1]
-                          .constructor
-                          ?.name
-                      : null;
+              final String teamKey =
+                  _normalizeAssetName(
+                teamName,
+              );
 
-              final bool startsNewTeam =
-                  index == 0 ||
-                      previousTeam !=
-                          currentTeam;
+              final bool isExpanded =
+                  _expandedTeams.contains(
+                teamKey,
+              );
 
-              return Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment
-                        .start,
+              final constructor =
+                  teamDrivers
+                      .first
+                      .constructor;
 
-                children: [
-                  // =========================================================
-                  // TEAM GAP
-                  // =========================================================
-
-                  if (startsNewTeam &&
-                      index != 0)
-                    SizedBox(
-                      height:
-                          isMobile
-                              ? 12
-                              : 18,
-                    ),
-
-                  // =========================================================
-                  // TEAM NAME
-                  // =========================================================
-
-                  if (startsNewTeam)
-                    Padding(
-                      padding:
-                          EdgeInsets.only(
-                        left:
-                            isMobile
-                                ? 2
-                                : 4,
-                        bottom:
-                            isMobile
-                                ? 6
-                                : 8,
-                      ),
-
-                      child: Text(
-                        currentTeam,
-
-                        style: TextStyle(
-                          color:
-                              colorGrisTexto,
-
-                          fontSize:
-                              isMobile
-                                  ? 15
-                                  : 17,
-
-                          height: 1,
-
-                          fontWeight:
-                              FontWeight
-                                  .w800,
-                        ),
-                      ),
-                    ),
-
-                  // =========================================================
-                  // DRIVER
-                  // =========================================================
-
-                  Padding(
-                    padding:
-                        EdgeInsets.only(
-                      bottom:
-                          isMobile
-                              ? 6
-                              : 8,
-                    ),
-
-                    child: Material(
-                      color:
-                          Colors.transparent,
-
-                      borderRadius:
-                          BorderRadius
-                              .circular(
-                        12,
-                      ),
-
-                      clipBehavior:
-                          Clip.antiAlias,
-
-                      child: InkWell(
-                        borderRadius:
-                            BorderRadius
-                                .circular(
-                          12,
-                        ),
-
-                        onTap: () {
-                          Navigator.of(
-                            context,
-                          ).push(
-                            MaterialPageRoute(
-                              builder: (
-                                context,
-                              ) {
-                                return DriverProfileScreen(
-                                  driver:
-                                      standing
-                                          .driver,
-
-                                  constructor:
-                                      standing
-                                          .constructor,
-
-                                  position:
-                                      standing
-                                          .position,
-
-                                  points:
-                                      standing
-                                          .points,
-
-                                  seasonYear:
-                                      data
-                                          .season
-                                          .year,
-                                );
-                              },
-                            ),
-                          );
-                        },
-
-                        child: _driverRow(
-                          position:
-                              standing
-                                  .position,
-
-                          name:
-                              standing
-                                  .driver
-                                  .fullName,
-
-                          team:
-                              standing
-                                  .constructor
-                                  ?.name,
-
-                          points:
-                              standing
-                                  .points,
-
-                          driverNumber:
-                              standing
-                                  .driver
-                                  .permanentNumber,
-
-                          isMobile:
-                              isMobile,
-
-                          isTablet:
-                              isTablet,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom:
+                      isMobile ? 12 : 16,
+                ),
+                child: _teamAccordion(
+                  teamName: teamName,
+                  teamDrivers:
+                      teamDrivers,
+                  constructor:
+                      constructor,
+                  seasonYear:
+                      data.season.year,
+                  isExpanded:
+                      isExpanded,
+                  isMobile:
+                      isMobile,
+                  isTablet:
+                      isTablet,
+                  onToggle: () {
+                    setState(() {
+                      if (isExpanded) {
+                        _expandedTeams.remove(
+                          teamKey,
+                        );
+                      } else {
+                        _expandedTeams.add(
+                          teamKey,
+                        );
+                      }
+                    });
+                  },
+                ),
               );
             },
           ),
         ],
       ),
+    );
+  }
+
+  // ==========================================================================
+  // TEAM ACCORDION
+  // ==========================================================================
+
+  Widget _teamAccordion({
+    required String teamName,
+    required List<DriverStandingModel>
+        teamDrivers,
+    required ConstructorSummaryModel?
+        constructor,
+    required int seasonYear,
+    required bool isExpanded,
+    required bool isMobile,
+    required bool isTablet,
+    required VoidCallback onToggle,
+  }) {
+    final Color teamColor =
+        _teamColor(
+      teamName,
+    );
+
+    final double headerHeight =
+        isMobile ? 58 : 76;
+
+    final double sideMargin =
+        isMobile ? 10 : 36;
+
+    return Column(
+      children: [
+        // ===================================================================
+        // RECTÁNGULO EQUIPO
+        // ===================================================================
+
+        Material(
+          color: const Color(
+            0xFF383838,
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            height: headerHeight,
+            child: Row(
+              children: [
+                // ===========================================================
+                // TEAM -> PROFILE
+                // ===========================================================
+
+                Expanded(
+                  child: InkWell(
+                    onTap:
+                        constructor == null
+                            ? null
+                            : () {
+                                Navigator.of(
+                                  context,
+                                ).push(
+                                  MaterialPageRoute(
+                                    builder: (
+                                      context,
+                                    ) {
+                                      return TeamProfileScreen(
+                                        constructorId:
+                                            constructor.id,
+                                        year:
+                                            seasonYear,
+                                      );
+                                    },
+                                  ),
+                                );
+                              },
+                    child: Padding(
+                      padding:
+                          EdgeInsets.symmetric(
+                        horizontal:
+                            isMobile
+                                ? 16
+                                : 28,
+                      ),
+                      child: Align(
+                        alignment:
+                            Alignment
+                                .centerLeft,
+                        child: Text(
+                          teamName
+                              .toUpperCase(),
+                          maxLines: 1,
+                          overflow:
+                              TextOverflow
+                                  .ellipsis,
+                          style:
+                              TextStyle(
+                            color:
+                                teamColor,
+                            fontSize:
+                                isMobile
+                                    ? 21
+                                    : 27,
+                            height: 1,
+                            fontWeight:
+                                FontWeight
+                                    .w900,
+                            letterSpacing:
+                                -0.4,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // ===========================================================
+                // DRIVERS / ARROW
+                // ===========================================================
+
+                InkWell(
+                  onTap: onToggle,
+                  child: Padding(
+                    padding:
+                        EdgeInsets.symmetric(
+                      horizontal:
+                          isMobile
+                              ? 14
+                              : 22,
+                    ),
+                    child: Row(
+                      mainAxisSize:
+                          MainAxisSize.min,
+                      children: [
+                        if (!isMobile)
+                          Text(
+                            'Drivers',
+                            style:
+                                TextStyle(
+                              color:
+                                  teamColor,
+                              fontSize:
+                                  15,
+                              fontWeight:
+                                  FontWeight
+                                      .w500,
+                            ),
+                          ),
+                        if (!isMobile)
+                          const SizedBox(
+                            width: 8,
+                          ),
+                        AnimatedRotation(
+                          turns:
+                              isExpanded
+                                  ? 0.5
+                                  : 0.0,
+                          duration:
+                              const Duration(
+                            milliseconds:
+                                220,
+                          ),
+                          child: Icon(
+                            Icons
+                                .keyboard_arrow_down_rounded,
+                            color:
+                                teamColor,
+                            size:
+                                isMobile
+                                    ? 28
+                                    : 30,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // ===================================================================
+        // DRIVERS WINDOW
+        // ===================================================================
+
+        ClipRect(
+          child: AnimatedAlign(
+            duration:
+                const Duration(
+              milliseconds: 260,
+            ),
+            curve:
+                Curves.easeOutCubic,
+            heightFactor:
+                isExpanded ? 1 : 0,
+            alignment:
+                Alignment.topCenter,
+            child: AnimatedOpacity(
+              opacity:
+                  isExpanded ? 1 : 0,
+              duration:
+                  const Duration(
+                milliseconds: 180,
+              ),
+              child: Transform.translate(
+                offset:
+                    const Offset(
+                  0,
+                  -7,
+                ),
+                child: Container(
+                  width:
+                      double.infinity,
+                  margin:
+                      EdgeInsets.symmetric(
+                    horizontal:
+                        sideMargin,
+                  ),
+                  padding:
+                      EdgeInsets.fromLTRB(
+                    isMobile ? 8 : 14,
+                    isMobile ? 15 : 20,
+                    isMobile ? 8 : 14,
+                    isMobile ? 8 : 14,
+                  ),
+                  decoration:
+                      BoxDecoration(
+                    color:
+                        Colors.white,
+                    borderRadius:
+                        const BorderRadius
+                            .only(
+                      bottomLeft:
+                          Radius.circular(
+                        12,
+                      ),
+                      bottomRight:
+                          Radius.circular(
+                        12,
+                      ),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color:
+                            Colors.black
+                                .withValues(
+                          alpha: 0.06,
+                        ),
+                        blurRadius: 10,
+                        offset:
+                            const Offset(
+                          0,
+                          4,
+                        ),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      ...teamDrivers.map(
+                        (
+                          standing,
+                        ) {
+                          return Padding(
+                            padding:
+                                EdgeInsets.only(
+                              bottom:
+                                  standing ==
+                                          teamDrivers
+                                              .last
+                                      ? 0
+                                      : (isMobile
+                                          ? 6
+                                          : 8),
+                            ),
+                            child:
+                                Material(
+                              color: Colors
+                                  .transparent,
+                              borderRadius:
+                                  BorderRadius
+                                      .circular(
+                                12,
+                              ),
+                              clipBehavior:
+                                  Clip.antiAlias,
+                              child:
+                                  InkWell(
+                                borderRadius:
+                                    BorderRadius
+                                        .circular(
+                                  12,
+                                ),
+                                onTap: () {
+                                  Navigator.of(
+                                    context,
+                                  ).push(
+                                    MaterialPageRoute(
+                                      builder: (
+                                        context,
+                                      ) {
+                                        return DriverProfileScreen(
+                                          driver:
+                                              standing.driver,
+                                          constructor:
+                                              standing.constructor,
+                                          position:
+                                              standing.position,
+                                          points:
+                                              standing.points,
+                                          seasonYear:
+                                              seasonYear,
+                                        );
+                                      },
+                                    ),
+                                  );
+                                },
+                                child:
+                                    _driverRow(
+                                  position:
+                                      standing.position,
+                                  name:
+                                      standing.driver.fullName,
+                                  team:
+                                      standing.constructor?.name,
+                                  points:
+                                      standing.points,
+                                  driverNumber:
+                                      standing.driver.permanentNumber,
+                                  isMobile:
+                                      isMobile,
+                                  isTablet:
+                                      isTablet,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -763,19 +959,15 @@ class _DriversScreenState extends State<DriversScreen> {
     return Container(
       width: double.infinity,
       height: rowHeight,
-
       decoration: BoxDecoration(
         color: backgroundColor,
-
         borderRadius:
             BorderRadius.circular(
           12,
         ),
       ),
-
       clipBehavior:
           Clip.antiAlias,
-
       child: Row(
         children: [
           // ===============================================================
@@ -785,7 +977,6 @@ class _DriversScreenState extends State<DriversScreen> {
           SizedBox(
             width: logoWidth,
             height: rowHeight,
-
             child: Center(
               child: _buildTeamLogo(
                 teamLogo,
@@ -800,28 +991,21 @@ class _DriversScreenState extends State<DriversScreen> {
 
           SizedBox(
             width: numberWidth,
-
             child: Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-
                 child: Text(
                   driverNumber != null
                       ? '$driverNumber'
                       : '$position',
-
                   style: TextStyle(
                     color: textColor,
-
                     fontSize:
                         numberSize,
-
                     height: 1,
-
                     fontWeight:
                         FontWeight
                             .w900,
-
                     letterSpacing:
                         -2,
                   ),
@@ -837,7 +1021,6 @@ class _DriversScreenState extends State<DriversScreen> {
           SizedBox(
             width: imageWidth,
             height: rowHeight,
-
             child: _driverPortrait(
               path: driverImage,
               surname: surname,
@@ -859,36 +1042,27 @@ class _DriversScreenState extends State<DriversScreen> {
               mainAxisAlignment:
                   MainAxisAlignment
                       .center,
-
               crossAxisAlignment:
                   CrossAxisAlignment
                       .start,
-
               children: [
                 Text(
                   name,
-
                   maxLines: 1,
-
                   overflow:
                       TextOverflow
                           .ellipsis,
-
                   style: TextStyle(
                     color:
                         textColor,
-
                     fontSize:
                         nameSize,
-
                     height: 1,
-
                     fontWeight:
                         FontWeight
                             .w900,
                   ),
                 ),
-
                 if (team != null) ...[
                   SizedBox(
                     height:
@@ -896,16 +1070,12 @@ class _DriversScreenState extends State<DriversScreen> {
                             ? 6
                             : 8,
                   ),
-
                   Text(
                     team,
-
                     maxLines: 1,
-
                     overflow:
                         TextOverflow
                             .ellipsis,
-
                     style: TextStyle(
                       color:
                           textColor
@@ -913,10 +1083,8 @@ class _DriversScreenState extends State<DriversScreen> {
                         alpha:
                             0.86,
                       ),
-
                       fontSize:
                           teamSize,
-
                       fontWeight:
                           FontWeight
                               .w500,
@@ -939,18 +1107,14 @@ class _DriversScreenState extends State<DriversScreen> {
                       ? 16
                       : 26,
             ),
-
             child: Text(
               '${_formatPoints(points)} pts',
-
               style: TextStyle(
                 color: textColor,
-
                 fontSize:
                     isTablet
                         ? 13
                         : 15,
-
                 fontWeight:
                     FontWeight
                         .w700,
@@ -986,8 +1150,6 @@ class _DriversScreenState extends State<DriversScreen> {
         final double width =
             constraints.maxWidth;
 
-        // Para móviles muy pequeños reducimos
-        // un poco más los bloques laterales.
         final bool verySmall =
             width < 390;
 
@@ -1009,19 +1171,15 @@ class _DriversScreenState extends State<DriversScreen> {
         return Container(
           width: double.infinity,
           height: rowHeight,
-
           decoration: BoxDecoration(
             color: backgroundColor,
-
             borderRadius:
                 BorderRadius.circular(
               12,
             ),
           ),
-
           clipBehavior:
               Clip.antiAlias,
-
           child: Row(
             children: [
               // =============================================================
@@ -1030,7 +1188,6 @@ class _DriversScreenState extends State<DriversScreen> {
 
               SizedBox(
                 width: logoWidth,
-
                 child: Center(
                   child: _buildTeamLogo(
                     teamLogo,
@@ -1045,33 +1202,26 @@ class _DriversScreenState extends State<DriversScreen> {
 
               SizedBox(
                 width: numberWidth,
-
                 child: FittedBox(
                   fit:
                       BoxFit.scaleDown,
-
                   child: Text(
                     driverNumber !=
                             null
                         ? '$driverNumber'
                         : '$position',
-
                     style:
                         TextStyle(
                       color:
                           textColor,
-
                       fontSize:
                           verySmall
                               ? 28
                               : 32,
-
                       height: 1,
-
                       fontWeight:
                           FontWeight
                               .w900,
-
                       letterSpacing:
                           -1.5,
                     ),
@@ -1086,7 +1236,6 @@ class _DriversScreenState extends State<DriversScreen> {
               SizedBox(
                 width: imageWidth,
                 height: rowHeight,
-
                 child:
                     _driverPortrait(
                   path:
@@ -1112,60 +1261,46 @@ class _DriversScreenState extends State<DriversScreen> {
                           .only(
                     right: 8,
                   ),
-
                   child: Column(
                     mainAxisAlignment:
                         MainAxisAlignment
                             .center,
-
                     crossAxisAlignment:
                         CrossAxisAlignment
                             .start,
-
                     children: [
                       Text(
                         name,
-
                         maxLines: 2,
-
                         overflow:
                             TextOverflow
                                 .ellipsis,
-
                         style:
                             TextStyle(
                           color:
                               textColor,
-
                           fontSize:
                               verySmall
                                   ? 12
                                   : 14,
-
                           height:
                               1.05,
-
                           fontWeight:
                               FontWeight
                                   .w800,
                         ),
                       ),
-
                       if (team !=
                           null) ...[
                         const SizedBox(
                           height: 5,
                         ),
-
                         Text(
                           team,
-
                           maxLines: 1,
-
                           overflow:
                               TextOverflow
                                   .ellipsis,
-
                           style:
                               TextStyle(
                             color:
@@ -1174,7 +1309,6 @@ class _DriversScreenState extends State<DriversScreen> {
                               alpha:
                                   0.82,
                             ),
-
                             fontSize:
                                 verySmall
                                     ? 9
@@ -1182,24 +1316,19 @@ class _DriversScreenState extends State<DriversScreen> {
                           ),
                         ),
                       ],
-
                       const SizedBox(
                         height: 5,
                       ),
-
                       Text(
                         '${_formatPoints(points)} pts',
-
                         style:
                             TextStyle(
                           color:
                               textColor,
-
                           fontSize:
                               verySmall
                                   ? 9
                                   : 10,
-
                           fontWeight:
                               FontWeight
                                   .w700,
@@ -1218,244 +1347,170 @@ class _DriversScreenState extends State<DriversScreen> {
 
   // ==========================================================================
   // DRIVER PORTRAIT
-  //
-  // PNG transparente:
-  //
-  // lib/assets/drivers/{apellido}.png
-  //
-  // BoxFit.contain:
-  // - mantiene la transparencia
-  // - evita recortes agresivos
-  //
-  // El zoom individual se controla con _driverImageScale().
   // ==========================================================================
 
-  // ==========================================================================
-// DRIVER PORTRAIT
-//
-// IMPORTANTE:
-//
-// El PNG original puede tener al piloto completo,
-// pero esta zona funciona como una "ventana".
-//
-// BoxFit.cover + scale + offset permiten mostrar
-// principalmente CABEZA + TORSO.
-//
-// El fondo transparente del PNG SE CONSERVA.
-// ==========================================================================
+  Widget _driverPortrait({
+    required String? path,
+    required String surname,
+    bool isMobile = false,
+    bool isTablet = false,
+  }) {
+    if (path == null) {
+      return const SizedBox.expand();
+    }
 
-Widget _driverPortrait({
-  required String? path,
-  required String surname,
-  bool isMobile = false,
-  bool isTablet = false,
-}) {
-  // Foto todavía no disponible.
-  // Reservamos el espacio sin intentar cargar asset.
-  if (path == null) {
-    return const SizedBox.expand();
-  }
+    final double scale =
+        _driverImageScale(
+      surname,
+      isMobile: isMobile,
+      isTablet: isTablet,
+    );
 
-  final double scale = _driverImageScale(
-    surname,
-    isMobile: isMobile,
-    isTablet: isTablet,
-  );
+    final Offset offset =
+        _driverImageOffset(
+      surname,
+      isMobile: isMobile,
+      isTablet: isTablet,
+    );
 
-  final Offset offset = _driverImageOffset(
-    surname,
-    isMobile: isMobile,
-    isTablet: isTablet,
-  );
-
-  return ClipRect(
-    child: Transform.translate(
-      offset: offset,
-      child: Transform.scale(
-        scale: scale,
-
-        // El zoom se hace tomando la parte superior
-        // del piloto como referencia.
-        alignment: Alignment.topCenter,
-
-        child: Image.asset(
-          path,
-          width: double.infinity,
-          height: double.infinity,
-
-          // IMPORTANTE:
-          // Esto recupera el comportamiento anterior.
-          //
-          // La imagen llena la "ventana" y lo que
-          // sobra queda recortado.
-          fit: BoxFit.cover,
-
-          // Priorizamos cabeza / parte superior.
-          alignment: Alignment.topCenter,
-
-          errorBuilder: (
-            context,
-            error,
-            stackTrace,
-          ) {
-            return const SizedBox.expand();
-          },
+    return ClipRect(
+      child: Transform.translate(
+        offset: offset,
+        child: Transform.scale(
+          scale: scale,
+          alignment:
+              Alignment.topCenter,
+          child: Image.asset(
+            path,
+            width: double.infinity,
+            height: double.infinity,
+            fit: BoxFit.cover,
+            alignment:
+                Alignment.topCenter,
+            errorBuilder: (
+              context,
+              error,
+              stackTrace,
+            ) {
+              return const SizedBox.expand();
+            },
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   // ==========================================================================
   // DRIVER IMAGE SCALE
-  //
-  // Mayor valor = más grande.
-  //
-  // Como las imágenes son transparentes,
-  // esto controla cuánto torso aparece.
   // ==========================================================================
-// ==========================================================================
-// DRIVER IMAGE SCALE
-//
-// Mayor valor = mayor zoom.
-//
-// Estos valores controlan cuánto se acerca la cámara
-// a la cara/torso.
-//
-// Puedes modificar cada piloto individualmente.
-// ==========================================================================
 
-double _driverImageScale(
-  String surname, {
-  bool isMobile = false,
-  bool isTablet = false,
-}) {
-  final String driver = surname.toLowerCase();
+  double _driverImageScale(
+    String surname, {
+    bool isMobile = false,
+    bool isTablet = false,
+  }) {
+    final String driver =
+        surname.toLowerCase();
 
-  // --------------------------------------------------------------------------
-  // AJUSTE RESPONSIVE GENERAL
-  //
-  // En mobile la ventana es más estrecha, por lo que
-  // necesitamos ligeramente menos zoom.
-  // --------------------------------------------------------------------------
+    double responsiveFactor =
+        1.0;
 
-  double responsiveFactor = 1.0;
+    if (isMobile) {
+      responsiveFactor =
+          0.90;
+    } else if (isTablet) {
+      responsiveFactor =
+          0.95;
+    }
 
-  if (isMobile) {
-    responsiveFactor = 0.90;
-  } else if (isTablet) {
-    responsiveFactor = 0.95;
+    switch (driver) {
+      case 'russell':
+        return 1.35 *
+            responsiveFactor;
+
+      case 'antonelli':
+        return 1.40 *
+            responsiveFactor;
+
+      case 'hamilton':
+        return 1.38 *
+            responsiveFactor;
+
+      case 'leclerc':
+        return 1.38 *
+            responsiveFactor;
+
+      case 'norris':
+        return 1.38 *
+            responsiveFactor;
+
+      case 'piastri':
+        return 1.38 *
+            responsiveFactor;
+
+      case 'verstappen':
+        return 1.38 *
+            responsiveFactor;
+
+      default:
+        return 1.38 *
+            responsiveFactor;
+    }
   }
-
-  switch (driver) {
-    case 'russell':
-      return 1.35 * responsiveFactor;
-
-    case 'antonelli':
-      return 1.40 * responsiveFactor;
-
-    case 'hamilton':
-      return 1.38 * responsiveFactor;
-
-    case 'leclerc':
-      return 1.38 * responsiveFactor;
-
-    case 'norris':
-      return 1.38 * responsiveFactor;
-
-    case 'piastri':
-      return 1.38 * responsiveFactor;
-
-    case 'verstappen':
-      return 1.38 * responsiveFactor;
-
-    default:
-      return 1.38 * responsiveFactor;
-  }
-}
 
   // ==========================================================================
   // DRIVER IMAGE OFFSET
-  //
-  // Offset(X,Y)
-  //
-  // X negativo = izquierda
-  // X positivo = derecha
-  //
-  // Y negativo = arriba
-  // Y positivo = abajo
   // ==========================================================================
 
-  // ==========================================================================
-// DRIVER IMAGE OFFSET
-//
-// Permite corregir manualmente cada fotografía.
-//
-// Offset(X, Y)
-//
-// X negativo  = izquierda
-// X positivo  = derecha
-//
-// Y negativo  = arriba
-// Y positivo  = abajo
-//
-// Ejemplo:
-//
-// Offset(5, -8)
-//
-// mueve:
-// 5 px a la derecha
-// 8 px hacia arriba.
-// ==========================================================================
+  Offset _driverImageOffset(
+    String surname, {
+    bool isMobile = false,
+    bool isTablet = false,
+  }) {
+    final String driver =
+        surname.toLowerCase();
 
-Offset _driverImageOffset(
-  String surname, {
-  bool isMobile = false,
-  bool isTablet = false,
-}) {
-  final String driver = surname.toLowerCase();
+    switch (driver) {
+      case 'russell':
+        return const Offset(
+          0,
+          0,
+        );
 
-  switch (driver) {
-    case 'russell':
-      return const Offset(
-        0,
-        0,
-      );
+      case 'antonelli':
+        return const Offset(
+          0,
+          0,
+        );
 
-    case 'antonelli':
-      return const Offset(
-        0,
-        0,
-      );
+      case 'hamilton':
+        return const Offset(
+          0,
+          0,
+        );
 
-    case 'hamilton':
-      return const Offset(
-        0,
-        0,
-      );
+      case 'leclerc':
+        return const Offset(
+          0,
+          0,
+        );
 
-    case 'leclerc':
-      return const Offset(
-        0,
-        0,
-      );
+      case 'norris':
+        return const Offset(
+          0,
+          0,
+        );
 
-    case 'norris':
-      return const Offset(
-        0,
-        0,
-      );
+      case 'piastri':
+        return const Offset(
+          0,
+          0,
+        );
 
-    case 'piastri':
-      return const Offset(
-        0,
-        0,
-      );
-
-    default:
-      return Offset.zero;
+      default:
+        return Offset.zero;
+    }
   }
-} 
 
   // ==========================================================================
   // DRIVER IMAGE PATH
@@ -1543,12 +1598,9 @@ Offset _driverImageOffset(
 
     return Image.asset(
       path,
-
       width: size,
       height: size,
-
       fit: BoxFit.contain,
-
       errorBuilder: (
         context,
         error,
@@ -1580,48 +1632,39 @@ Offset _driverImageOffset(
     if (value.contains(
       'mercedes',
     )) {
-      assetName =
-          'mercedes';
+      assetName = 'mercedes';
     } else if (value.contains(
       'ferrari',
     )) {
-      assetName =
-          'ferrari';
+      assetName = 'ferrari';
     } else if (value.contains(
       'mclaren',
     )) {
-      assetName =
-          'mclaren';
+      assetName = 'mclaren';
     } else if (value.contains(
       'red bull',
     )) {
-      assetName =
-          'redbull';
+      assetName = 'redbull';
     } else if (value.contains(
       'aston',
     )) {
-      assetName =
-          'astonmartin';
+      assetName = 'astonmartin';
     } else if (value.contains(
       'williams',
     )) {
-      assetName =
-          'williams';
+      assetName = 'williams';
     } else if (value.contains(
       'alpine',
     )) {
-      assetName =
-          'alpine';
+      assetName = 'alpine';
     } else if (value.contains(
       'haas',
     )) {
-      assetName =
-          'haas';
+      assetName = 'haas';
     } else if (value.contains(
       'racing bulls',
     )) {
-      assetName =
-          'racingbulls';
+      assetName = 'racingbulls';
     } else if (
         value.contains(
           'audi',
@@ -1629,13 +1672,11 @@ Offset _driverImageOffset(
         value.contains(
           'sauber',
         )) {
-      assetName =
-          'audi';
+      assetName = 'audi';
     } else if (value.contains(
       'cadillac',
     )) {
-      assetName =
-          'cadillac';
+      assetName = 'cadillac';
     }
 
     if (assetName == null) {
@@ -1760,39 +1801,6 @@ Offset _driverImageOffset(
         value.contains(
           'sauber',
         );
-  }
-
-  // ==========================================================================
-  // NAVIGATION
-  // ==========================================================================
-
-  void _replaceWith(
-    Widget screen,
-  ) {
-    Navigator.of(
-      context,
-    ).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) =>
-            screen,
-      ),
-    );
-  }
-
-  // ==========================================================================
-  // HISTORY TEMP
-  // ==========================================================================
-
-  void _showHistoryPending() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'History se conectará en el paso 7',
-        ),
-      ),
-    );
   }
 }
 
